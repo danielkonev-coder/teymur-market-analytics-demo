@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Teymur Market Analytics — демонстрация двух режимов просмотра рынка США.">
+  <title>Teymur Market Analytics</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Teymur Market Analytics</a>
+      <span class="version">MVP 0.1</span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="workspace">
+      <div>
+        <h1>Обзор рынка</h1>
+        <p id="mode-description">Дневной и недельный графики для каждого инструмента.</p>
+      </div>
+      <div class="modes" role="group" aria-label="Режим графиков">
+        <button type="button" id="pairs-mode" aria-pressed="true"><span aria-hidden="true" class="mode-icon pair-icon"></span>D/W</button>
+        <button type="button" id="grid-mode" aria-pressed="false"><span aria-hidden="true" class="mode-icon grid-icon"></span>4 × 2</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <nav id="symbols" aria-label="Перейти к инструменту"></nav>
+      <p class="source"><span aria-hidden="true"></span>TradingView · данные с задержкой</p>
+    </div>
+    <noscript>Чтобы загрузить интерактивные графики, включите JavaScript.</noscript>
+    <div id="charts" aria-label="Графики"></div>
+    <footer>Графики и рыночные данные предоставлены <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Источник виджетов США — Cboe One. Точная задержка не измерялась.</footer>
+  </main>
+</body>
+</html>
