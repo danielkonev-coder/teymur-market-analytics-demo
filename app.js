@@ -9,6 +9,10 @@ const intervals = [
   { code: "D", label: "День" },
   { code: "W", label: "Неделя" },
 ];
+const emaStudies = [10, 20, 50, 100, 200].map((length) => ({
+  id: "MAExp@tv-basicstudies",
+  inputs: { length },
+}));
 const charts = document.querySelector("#charts");
 const symbols = document.querySelector("#symbols");
 const description = document.querySelector("#mode-description");
@@ -18,7 +22,7 @@ const gridSymbols = [...instruments, ...instruments];
 let observer;
 let currentMode;
 
-function mountWidget(body, instrument, interval) {
+function mountWidget(body, instrument, interval, withEma = false) {
   const container = document.createElement("div");
   container.className = "tradingview-widget-container";
   const widget = document.createElement("div");
@@ -52,6 +56,7 @@ function mountWidget(body, instrument, interval) {
     allow_symbol_change: false,
     save_image: false,
     support_host: "https://www.tradingview.com",
+    ...(withEma && { studies: emaStudies }),
   });
 
   function showUnavailable() {
@@ -124,7 +129,7 @@ function renderPairs() {
       activeObserver.unobserve(entry.target);
       const instrument = instruments.find((item) => item.ticker === entry.target.dataset.ticker);
       const interval = intervals.find((item) => item.code === entry.target.dataset.interval);
-      mountWidget(entry.target, instrument, interval);
+      mountWidget(entry.target, instrument, interval, true);
     }
   }, { rootMargin: "200px" });
   for (const instrument of instruments) {
