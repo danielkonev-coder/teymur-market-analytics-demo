@@ -3,23 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Teymur Market Analytics — демонстрация двух режимов просмотра рынка США.">
+  <meta name="description" content="Teymur Market Analytics — пары дневных и недельных графиков и четыре набора 4×2.">
   <title>Teymur Market Analytics</title>
   <link rel="stylesheet" href="./styles.css">
-  <script src="./app.js?v=dw-ema-1" type="module"></script>
+  <script src="./app.js" type="module"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Teymur Market Analytics</a>
-      <span class="version">MVP 0.1</span>
+      <div class="header-actions">
+        <span class="version">MVP 0.2</span>
+        <button class="button theme" type="button" id="theme" aria-pressed="false">Тёмная тема</button>
+      </div>
     </div>
   </header>
   <main class="shell">
     <div class="workspace">
       <div>
         <h1>Обзор рынка</h1>
-        <p id="mode-description">Дневной и недельный графики для каждого инструмента.</p>
+        <p id="mode-description"></p>
       </div>
       <div class="modes" role="group" aria-label="Режим графиков">
         <button type="button" id="pairs-mode" aria-pressed="true"><span aria-hidden="true" class="mode-icon pair-icon"></span>D/W</button>
@@ -27,12 +30,25 @@
       </div>
     </div>
     <div class="toolbar">
-      <nav id="symbols" aria-label="Перейти к инструменту"></nav>
-      <p class="source"><span aria-hidden="true"></span>TradingView · данные с задержкой</p>
+      <div id="presets" class="presets" role="group" aria-label="Наборы 4 × 2" hidden></div>
+      <button class="button" id="edit-layout" type="button" aria-controls="layout-editor" aria-expanded="false">Настроить список</button>
+      <p class="source"><span aria-hidden="true"></span>TradingView · задержка зависит от инструмента</p>
     </div>
+    <section id="layout-editor" aria-label="Настройки раскладки" hidden></section>
+    <p id="status" class="status" role="status"></p>
+    <nav id="symbols" aria-label="Перейти к инструменту"></nav>
     <noscript>Чтобы загрузить интерактивные графики, включите JavaScript.</noscript>
     <div id="charts" aria-label="Графики"></div>
-    <footer>Графики и рыночные данные предоставлены <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Источник виджетов США — Cboe One. Точная задержка не измерялась.</footer>
+    <dialog id="restore-dialog" aria-labelledby="restore-title">
+      <h2 id="restore-title">Восстановить исходный набор?</h2>
+      <p id="restore-description"></p>
+      <form method="dialog" class="dialog-actions">
+        <button class="button" value="cancel" autofocus>Отмена</button>
+        <button class="button primary" value="restore">Восстановить</button>
+      </form>
+    </dialog>
+    <footer>Графики и данные предоставляет <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>.
+      Данные по акциям США могут отображаться с задержкой. Точная задержка в демо не измерялась.</footer>
   </main>
 </body>
 </html>

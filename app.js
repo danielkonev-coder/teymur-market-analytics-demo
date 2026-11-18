@@ -1,54 +1,85 @@
-const instruments = [
-  { ticker: "SPY", name: "SPDR S&P 500 ETF Trust", symbol: "AMEX:SPY" },
-  { ticker: "QQQ", name: "Invesco QQQ Trust", symbol: "NASDAQ:QQQ" },
-  { ticker: "AAPL", name: "Apple", symbol: "NASDAQ:AAPL" },
-  { ticker: "NVDA", name: "NVIDIA", symbol: "NASDAQ:NVDA" },
-];
+import { chartNotice, loadLayouts, moveTicker, parseTicker, presets, restorePreset, storageKey, widgetSymbol } from "./layouts.mjs";
 
-const intervals = [
-  { code: "D", label: "День" },
-  { code: "W", label: "Неделя" },
-];
+const intervals = { D: "День", W: "Неделя" };
 const emaStudies = [10, 20, 50, 100, 200].map((length) => ({
   id: "MAExp@tv-basicstudies",
   inputs: { length },
 }));
+
 const charts = document.querySelector("#charts");
 const symbols = document.querySelector("#symbols");
+const presetButtons = document.querySelector("#presets");
 const description = document.querySelector("#mode-description");
 const pairsButton = document.querySelector("#pairs-mode");
 const gridButton = document.querySelector("#grid-mode");
-const gridSymbols = [...instruments, ...instruments];
+const themeButton = document.querySelector("#theme");
+const editButton = document.querySelector("#edit-layout");
+const editor = document.querySelector("#layout-editor");
+const status = document.querySelector("#status");
+const restoreDialog = document.querySelector("#restore-dialog");
+let theme = "light";
+let mode = "pairs";
 let observer;
-let currentMode;
+let restoreId;
 
-function mountWidget(body, instrument, interval, withEma = false) {
-  const container = document.createElement("div");
-  container.className = "tradingview-widget-container";
-  const widget = document.createElement("div");
-  widget.className = "tradingview-widget-container__widget";
-  const credit = document.createElement("div");
-  credit.className = "tradingview-widget-copyright";
-  const link = document.createElement("a");
-  link.href = "https://www.tradingview.com/symbols/" + instrument.symbol.replace(":", "-") + "/";
+function readLayouts() {
+  try {
+    return loadLayouts(localStorage.getItem(storageKey));
+  } catch {
+    status.textContent = "Хранилище браузера недоступно. Раскладки сохраняются до закрытия страницы.";
+    return loadLayouts(null);
+  }
+}
+const layouts = readLayouts();
+
+function saveLayouts(message) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(layouts));
+    status.textContent = message;
+  } catch {
+    status.textContent = message + " Хранилище недоступно. Изменения действуют до закрытия страницы.";
+  }
+}
+
+function element(tag, className, content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content) node.textContent = content;
+  return node;
+}
+
+function button(label, action, className = "button") {
+  const node = element("button", className, label);
+  node.type = "button";
+  node.addEventListener("click", action);
+  return node;
+}
+
+function tradingViewLink(symbol, label) {
+  const link = element("a", "", label);
+  link.href = "https://www.tradingview.com/symbols/" + encodeURIComponent(symbol.replace(":", "-")) + "/";
   link.target = "_blank";
   link.rel = "noopener nofollow";
-  link.textContent = instrument.ticker + " на TradingView";
-  credit.append(link);
+  return link;
+}
 
-  const notice = document.createElement("p");
-  notice.className = "chart-note";
-  notice.textContent = "Загружаем график…";
-  const script = document.createElement("script");
+function mountWidget(body, ticker, interval, withEma, symbol) {
+  const container = element("div", "tradingview-widget-container");
+  const widget = element("div", "tradingview-widget-container__widget");
+  const credit = element("div", "tradingview-widget-copyright");
+  credit.append(tradingViewLink(symbol, ticker + " на TradingView"));
+
+  const notice = element("p", "chart-note", "Загружаем график…");
+  const script = element("script");
   script.async = true;
   script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
   script.textContent = JSON.stringify({
     autosize: true,
-    symbol: instrument.symbol,
-    interval: interval.code,
+    symbol,
+    interval,
     timezone: "exchange",
-    theme: "dark",
-    backgroundColor: "#131722",
+    theme,
+    backgroundColor: theme === "light" ? "#ffffff" : "#131722",
     style: "1",
     locale: "ru",
     hide_side_toolbar: true,
@@ -61,7 +92,7 @@ function mountWidget(body, instrument, interval, withEma = false) {
 
   function showUnavailable() {
     notice.hidden = false;
-    notice.textContent = "График недоступен. Откройте инструмент на TradingView по ссылке ниже.";
+    notice.textContent = ticker + " · график TradingView не загрузился. Проверьте доступ к TradingView.";
   }
 
   const timer = setTimeout(showUnavailable, 15000);
@@ -70,122 +101,273 @@ function mountWidget(body, instrument, interval, withEma = false) {
     showUnavailable();
   }, { once: true });
   script.addEventListener("load", () => {
-    clearTimeout(timer);
-    if (container.querySelector("iframe")) {
-      notice.hidden = true;
-    } else {
+    const frame = container.querySelector("iframe");
+    if (!frame) {
+      clearTimeout(timer);
       showUnavailable();
+      return;
     }
+    frame.title = ticker + " · " + intervals[interval] + " · TradingView";
+    frame.addEventListener("load", () => {
+      clearTimeout(timer);
+      notice.hidden = true;
+    }, { once: true });
   }, { once: true });
   container.append(widget, credit, script);
   body.replaceChildren(container, notice);
 }
 
-function createChart(instrument, interval, slot) {
-  const card = document.createElement("article");
-  card.className = "chart";
-  const header = document.createElement("div");
-  header.className = "chart-title";
-  const period = document.createElement("span");
-  period.className = "chart-interval";
-  period.textContent = interval.label + " · " + interval.code;
-  const body = document.createElement("div");
-  body.className = "chart-body";
+function createChart(ticker, interval, withEma) {
+  const card = element("article", "chart");
+  const header = element("div", "chart-title");
+  const title = element(withEma ? "h3" : "h2", "", ticker);
+  const symbol = widgetSymbol(ticker);
+  if (symbol && ticker !== symbol) title.title = symbol;
+  const period = element("span", "chart-interval", intervals[interval] + " · " + interval);
+  header.append(title, period);
+  const body = element("div", "chart-body");
+  const notice = chartNotice(symbol, interval, withEma);
 
-  if (slot === undefined) {
-    const heading = document.createElement("h3");
-    heading.textContent = instrument.ticker;
-    header.append(heading);
-  } else {
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", "Инструмент графика " + (slot + 1));
-    for (const option of instruments) {
-      select.add(new Option(option.ticker, option.ticker));
-    }
-    select.value = instrument.ticker;
-    select.addEventListener("change", () => {
-      const selected = instruments.find((item) => item.ticker === select.value);
-      gridSymbols[slot] = selected;
-      mountWidget(body, selected, interval);
-    });
-    header.append(select);
-  }
-  header.append(period);
-  card.append(header, body);
-  if (observer && slot === undefined) {
-    body.dataset.ticker = instrument.ticker;
-    body.dataset.interval = interval.code;
+  if (notice === "tradingview-only") {
+    const fallback = element("div", "chart-unavailable");
+    fallback.append(
+      element("p", "", "TradingView не показывает " + symbol + " во встроенных графиках."),
+      tradingViewLink(symbol, "Открыть " + symbol + " на TradingView"),
+    );
+    body.append(fallback);
+  } else if (!symbol) {
+    body.append(element("p", "chart-note", ticker + " · нет точного тикера TradingView. Укажите код с биржей, например NASDAQ:AAPL."));
+  } else if (observer) {
+    body.dataset.ticker = ticker;
+    body.dataset.interval = interval;
+    body.dataset.ema = String(withEma);
     observer.observe(body);
   } else {
-    mountWidget(body, instrument, interval);
+    mountWidget(body, ticker, interval, withEma, symbol);
+  }
+
+  card.append(header, body);
+  if (notice === "short-history") {
+    card.append(element("p", "chart-history-note", "Для EMA 200 пока не хватает истории MAGS. Нужны 200 недельных свечей."));
   }
   return card;
 }
 
 function renderPairs() {
-  observer = new IntersectionObserver((entries, activeObserver) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      activeObserver.unobserve(entry.target);
-      const instrument = instruments.find((item) => item.ticker === entry.target.dataset.ticker);
-      const interval = intervals.find((item) => item.code === entry.target.dataset.interval);
-      mountWidget(entry.target, instrument, interval, true);
-    }
-  }, { rootMargin: "200px" });
-  for (const instrument of instruments) {
-    const section = document.createElement("section");
-    section.className = "instrument";
-    section.id = "instrument-" + instrument.ticker;
-    const title = document.createElement("h2");
-    title.textContent = instrument.ticker;
-    const name = document.createElement("span");
-    name.textContent = " " + instrument.name;
-    title.append(name);
-    const pair = document.createElement("div");
-    pair.className = "pair";
-    pair.append(...intervals.map((interval) => createChart(instrument, interval)));
-    section.append(title, pair);
+  if (!layouts.pairs.length) {
+    charts.append(element("p", "empty", "Список пуст. Добавьте тикер в настройках списка."));
+  }
+  for (const [index, ticker] of layouts.pairs.entries()) {
+    const section = element("section", "instrument");
+    section.id = "instrument-" + (index + 1);
+    const link = element("a", "", ticker);
+    link.href = "#" + section.id;
+    symbols.append(link);
+    const pair = element("div", "pair");
+    pair.append(createChart(ticker, "D", true), createChart(ticker, "W", true));
+    section.append(element("h2", "", ticker), pair);
     charts.append(section);
   }
 }
 
 function renderGrid() {
-  const scroll = document.createElement("div");
-  scroll.className = "grid-scroll";
+  const preset = presets.find(({ id }) => id === layouts.lastPreset);
+  const scroll = element("div", "grid-scroll");
   scroll.tabIndex = 0;
   scroll.setAttribute("role", "region");
-  scroll.setAttribute("aria-label", "Сетка 4 × 2, на узких экранах прокручивается по горизонтали");
-  const grid = document.createElement("div");
-  grid.className = "grid";
-  grid.append(...gridSymbols.map((instrument, index) =>
-    createChart(instrument, intervals[Math.floor(index / instruments.length)], index)));
+  scroll.setAttribute("aria-label", "Сетка 4 × 2. На узком экране прокручивается по горизонтали.");
+  const grid = element("div", "grid");
+  grid.append(...layouts.grid[preset.id].map((ticker) => createChart(ticker, preset.interval, false)));
   scroll.append(grid);
   charts.append(scroll);
 }
 
-function setMode(mode) {
-  if (mode === currentMode) return;
-  currentMode = mode;
+function renderCharts() {
   observer?.disconnect();
-  observer = undefined;
   charts.replaceChildren();
+  symbols.replaceChildren();
+  if ("IntersectionObserver" in window) {
+    observer = new IntersectionObserver((entries, activeObserver) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        activeObserver.unobserve(target);
+        if (!target.isConnected) continue;
+        const { ticker, interval, ema } = target.dataset;
+        mountWidget(target, ticker, interval, ema === "true", widgetSymbol(ticker));
+      }
+    }, { rootMargin: "240px" });
+  }
+  if (mode === "pairs") renderPairs();
+  else renderGrid();
+}
+
+function refreshLayout(message, focusId) {
+  saveLayouts(message);
+  renderEditor();
+  renderCharts();
+  if (focusId) document.getElementById(focusId)?.focus();
+}
+
+function tickerInput(label, value = "") {
+  const input = element("input", "ticker-input");
+  input.setAttribute("aria-label", label);
+  input.value = value;
+  input.maxLength = 57;
+  input.required = true;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.addEventListener("input", () => input.setCustomValidity(""));
+  return input;
+}
+
+function tickerFrom(input) {
+  const ticker = parseTicker(input.value);
+  if (!ticker) {
+    input.setCustomValidity("Введите тикер, например SPY или NASDAQ:AAPL.");
+    input.reportValidity();
+  }
+  return ticker;
+}
+
+function renderEditor() {
+  if (editor.hidden) return;
+  editor.replaceChildren();
+  const isPairs = mode === "pairs";
+  const preset = presets.find(({ id }) => id === layouts.lastPreset);
+  const tickers = isPairs ? layouts.pairs : layouts.grid[preset.id];
+
+  const heading = element("div", "editor-heading");
+  const title = element("h2", "", isPairs ? "Список D/W" : preset.label + " · " + intervals[preset.interval]);
+  heading.append(title);
+  if (isPairs) {
+    const form = element("form", "ticker-form");
+    const input = tickerInput("Новый тикер D/W");
+    input.placeholder = "Например, NASDAQ:AAPL";
+    input.id = "add-ticker";
+    const submit = element("button", "button primary", "Добавить");
+    form.append(input, submit);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const ticker = tickerFrom(input);
+      if (!ticker) return;
+      const symbol = widgetSymbol(ticker);
+      if (tickers.some((item) => (widgetSymbol(item) ?? item) === (symbol ?? ticker))) {
+        input.setCustomValidity("Этот инструмент уже есть в списке.");
+        input.reportValidity();
+        return;
+      }
+      tickers.push(ticker);
+      refreshLayout(ticker + " добавлен.", "add-ticker");
+    });
+    heading.append(form);
+  } else {
+    const restore = button("Восстановить исходный набор", () => {
+      restoreId = preset.id;
+      restoreDialog.returnValue = "cancel";
+      document.querySelector("#restore-description").textContent =
+        "Состав и порядок панелей «" + preset.label + "» вернутся к исходным.";
+      restoreDialog.showModal();
+    });
+    restore.id = "restore-preset";
+    heading.append(restore);
+  }
+
+  const list = element("ol", "editor-list");
+  for (const [index, ticker] of tickers.entries()) {
+    const row = element("li", "editor-row");
+    const form = element("form", "ticker-form");
+    if (isPairs) {
+      form.append(element("strong", "ticker-label", ticker));
+    } else {
+      const input = tickerInput("Тикер панели " + (index + 1), ticker);
+      input.id = "ticker-" + index;
+      form.append(input, element("button", "button", "Заменить"));
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const replacement = tickerFrom(input);
+        if (!replacement) return;
+        tickers[index] = replacement;
+        refreshLayout("Панель " + (index + 1) + " · " + replacement + ".", input.id);
+      });
+    }
+    const actions = element("div", "row-actions");
+    for (const [offset, icon] of [[-1, "↑"], [1, "↓"]]) {
+      const target = index + offset;
+      const direction = offset < 0 ? "раньше" : "позже";
+      const move = button(icon, () => {
+        moveTicker(tickers, index, target);
+        const nextTarget = target + offset;
+        const nextOffset = nextTarget < 0 || nextTarget >= tickers.length ? -offset : offset;
+        refreshLayout(ticker + " перемещён на позицию " + (target + 1) + ".", "move-" + target + "-" + nextOffset);
+      });
+      move.id = "move-" + index + "-" + offset;
+      move.setAttribute("aria-label", "Переместить " + ticker + " с позиции " + (index + 1) + " " + direction);
+      move.disabled = target < 0 || target >= tickers.length;
+      actions.append(move);
+    }
+    if (isPairs) {
+      const remove = button("Удалить", () => {
+        tickers.splice(index, 1);
+        refreshLayout(ticker + " удалён из списка.", "add-ticker");
+      });
+      remove.setAttribute("aria-label", "Удалить " + ticker);
+      actions.append(remove);
+    }
+    row.append(form, actions);
+    list.append(row);
+  }
+  editor.append(heading, list);
+}
+
+function renderPresets() {
+  for (const node of presetButtons.children) {
+    node.setAttribute("aria-pressed", String(node.dataset.preset === layouts.lastPreset));
+  }
+}
+
+function setMode(nextMode) {
+  mode = nextMode;
   const isPairs = mode === "pairs";
   pairsButton.setAttribute("aria-pressed", String(isPairs));
   gridButton.setAttribute("aria-pressed", String(!isPairs));
   symbols.hidden = !isPairs;
+  presetButtons.hidden = isPairs;
+  editButton.textContent = isPairs ? "Настроить список" : "Настроить набор";
   description.textContent = isPairs
-    ? "Дневной и недельный графики для каждого инструмента."
-    : "Восемь графиков. Инструмент каждой панели можно выбрать отдельно.";
-  if (isPairs) renderPairs();
-  else renderGrid();
+    ? "Дневной график слева, недельный справа. EMA 10, 20, 50, 100 и 200."
+    : "Четыре набора по восемь графиков. У каждого набора свой таймфрейм.";
+  renderPresets();
+  renderEditor();
+  renderCharts();
 }
 
-for (const instrument of instruments) {
-  const link = document.createElement("a");
-  link.href = "#instrument-" + instrument.ticker;
-  link.textContent = instrument.ticker;
-  symbols.append(link);
+for (const preset of presets) {
+  const choice = button(preset.label + " · 1" + (preset.interval === "D" ? "Д" : "Н"), () => {
+    if (preset.id === layouts.lastPreset) return;
+    layouts.lastPreset = preset.id;
+    refreshLayout("Выбран набор «" + preset.label + "».");
+    renderPresets();
+  });
+  choice.dataset.preset = preset.id;
+  presetButtons.append(choice);
 }
-pairsButton.addEventListener("click", () => setMode("pairs"));
-gridButton.addEventListener("click", () => setMode("grid"));
+
+pairsButton.addEventListener("click", () => { if (mode !== "pairs") setMode("pairs"); });
+gridButton.addEventListener("click", () => { if (mode !== "grid") setMode("grid"); });
+themeButton.addEventListener("click", () => {
+  theme = theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
+  themeButton.setAttribute("aria-pressed", String(theme === "dark"));
+  renderCharts();
+});
+editButton.addEventListener("click", () => {
+  editor.hidden = !editor.hidden;
+  editButton.setAttribute("aria-expanded", String(!editor.hidden));
+  renderEditor();
+});
+restoreDialog.addEventListener("close", () => {
+  if (restoreDialog.returnValue !== "restore") return;
+  restorePreset(layouts, restoreId);
+  refreshLayout("Исходный набор восстановлен.", "restore-preset");
+});
 setMode("pairs");
