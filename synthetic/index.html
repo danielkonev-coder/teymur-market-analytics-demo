@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'"><meta name="robots" content="noindex"><title>Teymur Analytics · Демо</title>
+<style>
+:root{color-scheme:dark;--bg:#0e151d;--card:#15202a;--edge:#2b3a46;--text:#edf5fa;--muted:#a9bac7;--mint:#66dfba;--red:#fa8b87;--amber:#f6cb81}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}button,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--edge);border-radius:8px;padding:8px 13px}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:3px}header{border-bottom:1px solid var(--edge)}.wrap{width:min(1220px,100% - 32px);margin:auto}.top{min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0}.brand{font-weight:750;display:flex;gap:10px;align-items:center}.brand::before{content:"";width:12px;height:12px;background:var(--mint);border-radius:3px}.badge{color:var(--mint);border:1px solid #326454;border-radius:20px;padding:4px 10px;font-size:12px}nav{display:flex;gap:8px;flex-wrap:wrap;margin:23px 0 0}nav button[aria-pressed=true]{background:var(--mint);color:#08241b;border-color:var(--mint);font-weight:700}main{padding:24px 0 44px}h1{font-size:clamp(28px,5vw,43px);line-height:1.13;margin:0 0 8px;letter-spacing:-.04em}h2{font-size:17px;margin:0}p{margin:5px 0;color:var(--muted)}.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}.fields{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.fields label{display:flex;align-items:center;gap:7px;color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{border:1px solid var(--edge);background:var(--card);border-radius:12px;min-width:0;overflow:hidden}.caption{padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.muted{color:var(--muted)}canvas{display:block;width:100%;height:330px}.legend{display:flex;gap:12px;flex-wrap:wrap;padding:0 16px 14px;font-size:12px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:10px 15px;border-top:1px solid var(--edge);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:var(--muted)}.pos{color:var(--mint)}.neg{color:var(--red)}footer{margin-top:24px;color:var(--muted);font-size:13px}@media(max-width:720px){.grid{grid-template-columns:1fr}canvas{height:275px}.wrap{width:calc(100% - 24px)}}[hidden]{display:none!important}
+</style></head>
+<body><header><div class="wrap top"><div class="brand">Teymur Market Analytics</div><span class="badge">Демо · синтетические данные</span></div></header>
+<div class="wrap"><nav aria-label="Разделы"><button type="button" aria-pressed="true" aria-controls="charts">Графики</button><button type="button" aria-pressed="false" aria-controls="scanner">Сканер</button><button type="button" aria-pressed="false" aria-controls="season">Сезонность</button></nav>
+<main><div class="bar"><div><h1 id="title">Рыночные графики</h1><p id="subtitle">Дневные и недельные свечи со скользящими средними.</p></div><div class="fields"><label id="instrument-control">Инструмент <select id="instrument"><option>XLK</option><option>SPY</option><option>QQQ</option><option>XLF</option><option>XLV</option><option>XLE</option><option>XLI</option><option>XLP</option></select></label><label id="interval-control" hidden>Интервал <select id="interval"><option>D1</option><option>W1</option></select></label><label id="ma-control">Средние <select id="ma"><option>EMA</option><option>SMA</option></select></label></div></div>
+<section id="charts" class="grid" aria-label="Графики"><article class="card"><div class="caption"><h2 id="day-heading">XLK · день</h2><span class="muted" id="day-last"></span></div><canvas id="day" role="img" aria-label="Синтетические дневные свечи"></canvas><div class="legend"></div></article><article class="card"><div class="caption"><h2 id="week-heading">XLK · неделя</h2><span class="muted" id="week-last"></span></div><canvas id="week" role="img" aria-label="Синтетические недельные свечи"></canvas><div class="legend"></div></article></section>
+<section id="scanner" hidden class="card" aria-label="Сканер"><div class="caption"><h2>Касания на последней свече</h2><span class="muted">Средняя внутри диапазона Low–High</span></div><div class="tablewrap"><table><thead id="scan-head"></thead><tbody id="scan-body"></tbody></table></div></section>
+<section id="season" hidden class="card" aria-label="Сезонность"><div class="caption"><h2 id="season-heading">XLK · по месяцам</h2><span class="muted" id="season-scope"></span></div><canvas id="months" role="img" aria-label="Средняя синтетическая доходность по месяцам"></canvas><div class="tablewrap"><table><thead id="month-head"></thead><tbody id="month-body"></tbody></table></div></section>
+<footer>Все свечи, индикаторы и доходности рассчитаны из вымышленных цен. Тикеры служат подписями. Сезонность иллюстрирует среднюю помесячную доходность.</footer></main></div>
+<script>
+"use strict";
+const byId=id=>document.getElementById(id);
+const periods=[10,20,50,100,200];
+const colors=["#69dec0","#80baff","#f6cb81","#c6a9ff","#f795bd"];
+const names=["Янв","Фев","Мар","Апр","Май","Июн","Июл","Авг","Сен","Окт","Ноя","Дек"];
+const number=new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
+const symbols=[...byId("instrument").options].map(option=>option.value);
+function generate(symbolIndex){
+  let seed=812393+173*symbolIndex,close=65+symbolIndex*13;
+  let day=new Date(Date.UTC(2020,0,1));
+  const rows=[];
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<2455;i++,day=new Date(+day+86400000)){
+    const weekday=day.getUTCDay();
+    if(weekday===0||weekday===6)continue;
+    const open=close*(1+(rand()-.5)*.009);
+    close=open*(1+.0004+.003*Math.sin((day.getUTCMonth()+symbolIndex)/2)+(rand()-.5)*.036);
+    rows.push({date:day.toISOString().slice(0,10),open,close,high:Math.max(open,close)*(1+rand()*.012),low:Math.min(open,close)*(1-rand()*.012)});
+  }
+  return rows;
+}
+function weekly(rows){
+  const weeks=new Map();
+  for(const bar of rows){
+    const t=new Date(bar.date), monday=new Date(+t-((t.getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
+    const prev=weeks.get(monday);
+    if(prev){prev.close=bar.close;prev.high=Math.max(prev.high,bar.high);prev.low=Math.min(prev.low,bar.low);}
+    else weeks.set(monday,{...bar,date:monday});
+  }
+  return [...weeks.values()];
+}
+const data=new Map(symbols.map((symbol,i)=>{const daily=generate(i);return [symbol,{D1:daily,W1:weekly(daily)}];}));
+function maValues(rows,period,family){
+  let sum=0,previous;
+  return rows.map(({close},i)=>{
+    sum+=close;
+    if(i>=period)sum-=rows[i-period].close;
+    if(i<period-1)return null;
+    if(family==="SMA"||i===period-1)previous=sum/period;
+    else previous+=(close-previous)*2/(period+1);
+    return previous;
+  });
+}
+function prepare(canvas){
+  const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio||1,2);
+  if(!w||!h)return null;
+  canvas.width=w*r;canvas.height=h*r;
+  const c=canvas.getContext("2d");c.scale(r,r);c.font="11px system-ui";return {c,w,h};
+}
+function priceChart(id,rows,family){
+  const area=prepare(byId(id));if(!area)return;
+  const {c,w,h}=area;
+  const bars=rows.slice(-82);
+  const lines=periods.map(p=>maValues(rows,p,family).slice(-bars.length));
+  const min=Math.min(...bars.map(x=>x.low),...lines.flat().filter(Number.isFinite));
+  const max=Math.max(...bars.map(x=>x.high),...lines.flat().filter(Number.isFinite));
+  const left=10,right=w-60,top=14,bottom=h-27,pad=(max-min)*.05||1;
+  const cell=(right-left)/bars.length;
+  const y=v=>bottom-(v-min+pad)/(max-min+pad*2)*(bottom-top);
+  c.fillStyle="#a9bac7";
+  for(let i=0;i<=4;i++){
+    const v=min-pad+(max-min+pad*2)*i/4,yy=y(v);
+    c.strokeStyle="#2b3a46";c.beginPath();c.moveTo(left,yy);c.lineTo(right,yy);c.stroke();
+    c.fillText(number.format(v),right+5,Math.min(h-17,yy+4));
+  }
+  bars.forEach((b,i)=>{
+    const x=left+(i+.5)*cell;c.strokeStyle=c.fillStyle=b.close>=b.open?"#65dbb6":"#fa8b87";
+    c.beginPath();c.moveTo(x,y(b.high));c.lineTo(x,y(b.low));c.stroke();
+    c.fillRect(x-cell*.3,Math.min(y(b.open),y(b.close)),Math.max(1,cell*.6),Math.max(1,Math.abs(y(b.open)-y(b.close))));
+    if(i%Math.ceil(bars.length/(w<420?4:6))===0){c.fillStyle="#a9bac7";c.fillText(b.date.slice(5),x,h-7);}
+  });
+  lines.forEach((line,j)=>{
+    c.strokeStyle=colors[j];c.lineWidth=1.35;c.beginPath();let started=false;
+    line.forEach((value,i)=>{if(value===null)return;const x=left+(i+.5)*cell;if(started)c.lineTo(x,y(value));else{c.moveTo(x,y(value));started=true;}});
+    c.stroke();
+  });
+}
+function tableRow(values,head=false){
+  const row=document.createElement("tr");
+  for(const item of values){
+    const cell=document.createElement(head?"th":"td");
+    if(head)cell.scope="col";
+    cell.textContent=typeof item==="string"?item:item.text;
+    if(item.className)cell.className=item.className;
+    row.append(cell);
+  }
+  return row;
+}
+function scanner(family,timeframe){
+  byId("scan-head").replaceChildren(tableRow(["Инструмент","Закрытие",...periods.map(p=>family+" "+p),"Касания"],true));
+  byId("scan-body").replaceChildren(...symbols.map(symbol=>{
+    const rows=data.get(symbol)[timeframe],last=rows.at(-1);
+    let touches=0;
+    const cells=periods.map(p=>{
+      const value=maValues(rows,p,family).at(-1),touch=last.low<=value&&value<=last.high;
+      if(touch)touches++;
+      return {text:number.format(value)+(touch?" •":""),className:touch?"pos":""};
+    });
+    return tableRow([symbol,number.format(last.close),...cells,String(touches)]);
+  }));
+}
+function seasonality(symbol){
+  const monthly=new Map();
+  for(const bar of data.get(symbol).D1)monthly.set(bar.date.slice(0,7),bar.close);
+  const closes=[...monthly].slice(0,-1),groups=names.map(()=>[]);
+  for(let i=1;i<closes.length;i++)groups[Number(closes[i][0].slice(5))-1].push((closes[i][1]/closes[i-1][1]-1)*100);
+  const totals=groups.map(g=>g.reduce((a,b)=>a+b,0)/g.length);
+  byId("season-heading").textContent=symbol+" · по месяцам";
+  byId("season-scope").textContent=closes[1][0]+" → "+closes.at(-1)[0];
+  byId("month-head").replaceChildren(tableRow(["",...names],true));
+  byId("month-body").replaceChildren(tableRow(["Средняя",...totals.map(v=>({text:number.format(v)+" %",className:v>=0?"pos":"neg"}))]),tableRow(["Наблюдений",...groups.map(g=>String(g.length))]));
+  const area=prepare(byId("months"));if(!area)return;
+  const {c,w,h}=area,cell=(w-24)/12,mid=h/2,scale=(mid-23)/Math.max(1,...totals.map(Math.abs));
+  c.strokeStyle="#637786";c.beginPath();c.moveTo(12,mid);c.lineTo(w-12,mid);c.stroke();
+  totals.forEach((value,i)=>{
+    const x=12+i*cell,barHeight=Math.abs(value)*scale;
+    c.fillStyle=value>=0?"#66dfba":"#fa8b87";
+    c.fillRect(x+cell*.17,value>=0?mid-barHeight:mid,cell*.66,barHeight);
+    c.fillStyle="#a9bac7";c.textAlign="center";c.fillText(names[i],x+cell*.5,h-10);
+  });
+}
+const descriptions={charts:["Рыночные графики","Дневные и недельные свечи со скользящими средними."],scanner:["Сканер касаний","Восемь инструментов, пять средних и отметки касаний."],season:["Сезонность","Средняя доходность за календарный месяц на синтетической истории."]};
+let active="charts";
+function render(){
+  const symbol=byId("instrument").value,family=byId("ma").value;
+  if(active==="charts"){
+    const rows=data.get(symbol);
+    byId("day-heading").textContent=symbol+" · день";
+    byId("week-heading").textContent=symbol+" · неделя";
+    byId("day-last").textContent="Close "+number.format(rows.D1.at(-1).close);
+    byId("week-last").textContent="Close "+number.format(rows.W1.at(-1).close);
+    priceChart("day",rows.D1,family);priceChart("week",rows.W1,family);
+    document.querySelectorAll(".legend").forEach(legend=>legend.replaceChildren(...periods.map((p,i)=>{
+      const item=document.createElement("span");item.style.color=colors[i];item.textContent=family+" "+p;return item;
+    })));
+  }else if(active==="scanner")scanner(family,byId("interval").value);
+  else seasonality(symbol);
+}
+function activate(id){
+  active=id;
+  Object.keys(descriptions).forEach(key=>byId(key).hidden=key!==id);
+  document.querySelectorAll("nav button").forEach(button=>button.setAttribute("aria-pressed",String(button.getAttribute("aria-controls")===id)));
+  byId("title").textContent=descriptions[id][0];byId("subtitle").textContent=descriptions[id][1];
+  byId("instrument-control").hidden=id==="scanner";
+  byId("interval-control").hidden=id!=="scanner";
+  byId("ma-control").hidden=id==="season";
+  render();
+}
+document.querySelectorAll("nav button").forEach(button=>button.addEventListener("click",()=>activate(button.getAttribute("aria-controls"))));
+document.querySelectorAll("select").forEach(select=>select.addEventListener("change",render));
+new ResizeObserver(render).observe(document.querySelector("main"));
+activate("charts");
+</script></body></html>
