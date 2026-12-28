@@ -57,7 +57,7 @@ function derivatives(){
 function render(){
  document.documentElement.classList.toggle('light',state.light);
  try{localStorage.setItem('teymur-v1',JSON.stringify(state))}catch{}
- $('nav').innerHTML=nav.map(x=>btn(x,'nav',x,x===state.tab?'active':'')).join('');
+ $('nav').innerHTML=btn('Top-Down Dashboard','topdown')+nav.map(x=>btn(x,'nav',x,x===state.tab?'active':'')).join('');
  $('tape').innerHTML=split('SPX IXIC DJI RUT VIX DXY').map(s=>{let q=quote(s);return btn(`<div><b>${s}</b>${pct(q.change)}<strong>${fmt(q.c)}</strong></div>${spark(s)}`,'open',s,'tape-item')}).join('');
  $('app').innerHTML=[overview,scan,sectorView,season,derivatives][nav.indexOf(state.tab)]();
  bindCharts();
@@ -85,6 +85,7 @@ document.addEventListener('click',e=>{
  switch(act){
  case 'method':return method();
  case 'settings':return settings();
+ case 'topdown':window.location.href='../top-down/';return;
  case 'nav':navigate(v);break;
  case 'watch':state.watch=v;break;
  case 'group':state.group=v;break;
